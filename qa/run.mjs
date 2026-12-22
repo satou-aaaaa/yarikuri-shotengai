@@ -482,6 +482,15 @@ try {
     await c3.close(); }
 
   STEP = "スマホ幅";
+  // 文の最後の行が1〜2字だけにならない（2026-12-22：幅390pxで「勝／ち。」「開きま／す。」「いつも／3」と落ちていた。body の text-wrap:pretty）
+  { const bad = [];
+    for (const w of [320, 390]) { const cw = await browser.newContext({ viewport: { width: w, height: 800 } }); const p = await fresh(cw);
+      const scan = () => p.evaluate(() => { const out = []; for (const e of document.querySelectorAll("p,div,h1,h2,h3,li,span,small,label")) { if (!e.offsetParent || e.children.length > 3) continue; const tx = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(""); if (tx.trim().length < 8) continue; const tw = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), o = {}; for (let t; (t = tw.nextNode());) for (let i = 0; i < t.length; i++) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); const q = r.getClientRects()[0]; if (q && q.width > 0) (o[Math.round(q.top)] = o[Math.round(q.top)] || []).push(t.data[i]); } const ls = Object.keys(o).sort((x, y) => x - y).map((k) => o[k].join("").trim()); if (ls.length >= 2 && ls[ls.length - 1].length <= 2 && ls.join("").length >= 8) out.push(ls.join("¦").slice(0, 60)); } return [...new Set(out)]; });
+      for (const x of await scan()) bad.push(`${w}px ホーム: ${x}`);
+      await p.click("#go-d").catch(() => {}); await p.waitForTimeout(200);
+      for (const x of await scan()) bad.push(`${w}px 朝のせり: ${x}`);
+      await cw.close(); }
+    check("ホームと朝のせりの文が、最後の行に1〜2字だけ残らない（幅320px・390px）", bad.length === 0, bad.join(" | ")); }
   // スマホ幅・押せる大きさ・色だけで分けない
   { const c2 = await browser.newContext({ viewport: { width: 320, height: 700 } }); const p = await fresh(c2);
     const homeW = await p.evaluate(() => document.documentElement.scrollWidth);
