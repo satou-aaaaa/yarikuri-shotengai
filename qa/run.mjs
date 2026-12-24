@@ -226,6 +226,10 @@ const print = readFileSync(path.join(root, "print.html"), "utf8"), lite = readFi
 
 // ===== 3. 画面 =====
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+// 0時をまたぐ実行でも、検査の「今日」とページの「今日」がずれないよう、どの context も始めに決めた今日の昼で時計を止める（shared-workflows incidents/2026-12-01-qa-midnight-crossing.md）
+const PIN_DAY = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const unpinnedBrowser = Object.create(browser);
+{ const nc = browser.newContext.bind(browser); unpinnedBrowser.newContext = nc; browser.newContext = async (o) => { const c = await nc(o); await c.clock.setFixedTime(new Date(PIN_DAY + "T03:00:00Z")); return c; }; }
 const errors = [];
 const watch = (p) => { p.on("pageerror", (e) => errors.push(String(e))); return p; };
 // at：日付を決めて開く（はじめの日のすぐ後は「あとから」の日が無く、検査が空回りするため）
@@ -547,7 +551,7 @@ try {
   await ctx.close();
 
   try { // 引き継ぎコード（shared-workflows template/qa/transfer-check.mjs）
-    await checkTransfer({ browser, url, game: "yarikuri-shotengai", sample: { "yrk-v1": JSON.stringify({ v: 1, tut: true, lv: "easy", days: { "2026-11-11": { w: 1, s: 80, o: 60, lv: "easy" } }, st: { games: 1, wins: 1 } }) }, check, open: async (p) => { await firstClose(p).catch(() => {}); } });
+    await checkTransfer({ browser: unpinnedBrowser, url, game: "yarikuri-shotengai", sample: { "yrk-v1": JSON.stringify({ v: 1, tut: true, lv: "easy", days: { "2026-11-11": { w: 1, s: 80, o: 60, lv: "easy" } }, st: { games: 1, wins: 1 } }) }, check, open: async (p) => { await firstClose(p).catch(() => {}); } });
   } catch (e) { check("引き継ぎコード", false, e.message.split("\n")[0]); }
   // 保存に失敗したら知らせる
   { const ps = watch(await browser.newPage()); await ps.goto(url); await ps.waitForTimeout(200);
